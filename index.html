@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Janssen Script File Pipe Generator</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --bg:      #040d1a;
+  --card:    #0c1e3c;
+  --border:  #122040;
+  --accent:  #0f8cff;
+  --accent2: #00d4ff;
+  --success: #00e5a0;
+  --warn:    #f59e0b;
+  --text:    #dbeafe;
+  --muted:   #4d7098;
+  --red:     #f43f5e;
+  --glow:    0 0 24px rgba(15,140,255,0.18);
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body {
+  font-family:'DM Sans',sans-serif;
+  background:var(--bg); color:var(--text);
+  min-height:100vh; padding:0 0 64px;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%,rgba(15,140,255,0.10) 0%,transparent 70%),
+    repeating-linear-gradient(0deg,transparent,transparent 39px,rgba(18,32,64,0.35) 40px),
+    repeating-linear-gradient(90deg,transparent,transparent 39px,rgba(18,32,64,0.35) 40px);
+}
+
+/* TOPBAR */
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:15px 48px;background:rgba(7,20,43,0.92);border-bottom:1px solid var(--border);backdrop-filter:blur(12px);position:sticky;top:0;z-index:100;}
+.brand{display:flex;align-items:center;gap:14px;}
+.brand-logo{width:36px;height:36px;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:800;font-size:16px;color:#fff;box-shadow:0 0 16px rgba(15,140,255,0.38);}
+.brand-title{font-family:'Syne',sans-serif;font-weight:700;font-size:17px;color:#fff;}
+.brand-sub{font-size:11px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;}
+.badge{font-size:11px;padding:4px 12px;border-radius:20px;border:1px solid var(--border);color:var(--muted);background:rgba(15,140,255,0.06);font-family:'JetBrains Mono',monospace;}
+
+/* MAIN */
+.main{max-width:1180px;margin:0 auto;padding:32px 24px;}
+
+/* SECTION HEADER */
+.sh{display:flex;align-items:center;gap:12px;margin-bottom:16px;}
+.sh-lbl{font-family:'Syne',sans-serif;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted);white-space:nowrap;}
+.sh-line{flex:1;height:1px;background:linear-gradient(to right,var(--border),transparent);}
+
+/* INFO ROW */
+.info-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:28px;}
+.ic{background:rgba(15,140,255,0.05);border:1px solid var(--border);border-radius:8px;padding:12px 15px;display:flex;align-items:flex-start;gap:10px;}
+.ic-icon{font-size:18px;margin-top:1px;}
+.ic-text{font-size:11.5px;color:var(--muted);line-height:1.55;}
+.ic-text strong{color:var(--text);display:block;font-size:12.5px;margin-bottom:2px;}
+
+/* UPLOAD LAYOUT */
+.upload-layout{display:grid;grid-template-columns:300px 1fr;gap:20px;margin-bottom:28px;}
+
+/* FILE CARD (base) */
+.file-card{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;transition:border-color .2s,box-shadow .2s;}
+.file-card.loaded{border-color:rgba(0,229,160,0.35);}
+.file-card:hover{border-color:rgba(15,140,255,0.28);}
+
+.fc-header{padding:13px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;background:rgba(0,0,0,0.15);}
+.fnum{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:800;font-size:12px;flex-shrink:0;}
+.fnum.f1{background:linear-gradient(135deg,#0f8cff,#00d4ff);color:#fff;}
+.fc-title{font-family:'Syne',sans-serif;font-weight:700;font-size:13px;color:#fff;}
+.fc-role{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-top:1px;}
+.fc-status{margin-left:auto;font-size:10px;padding:3px 8px;border-radius:20px;font-family:'JetBrains Mono',monospace;white-space:nowrap;}
+.fc-status.idle{color:var(--muted);background:rgba(77,112,152,0.12);}
+.fc-status.loaded{color:var(--success);background:rgba(0,229,160,0.10);}
+
+/* DROP ZONE */
+.drop-zone{padding:26px 18px;text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;transition:background .2s;}
+.drop-zone:hover,.drop-zone.dragover{background:rgba(15,140,255,0.05);}
+.drop-icon{width:40px;height:40px;border:2px dashed rgba(77,112,152,0.45);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--muted);transition:border-color .2s,color .2s;}
+.drop-zone:hover .drop-icon,.drop-zone.dragover .drop-icon{border-color:var(--accent);color:var(--accent);}
+.drop-hint{font-size:12px;color:var(--muted);line-height:1.5;}
+.drop-hint span{color:var(--accent);font-weight:500;}
+
+/* FILE TAGS */
+.file-tags{display:none;flex-wrap:wrap;gap:6px;padding:10px 14px;border-top:1px solid var(--border);background:rgba(0,229,160,0.03);}
+.file-tags.visible{display:flex;}
+.ftag{display:flex;align-items:center;gap:6px;background:rgba(0,229,160,0.08);border:1px solid rgba(0,229,160,0.2);border-radius:6px;padding:4px 10px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--success);max-width:100%;}
+.ftag-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;}
+.ftag-count{font-size:10px;color:var(--muted);white-space:nowrap;flex-shrink:0;}
+.ftag-del{background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px;padding:0 2px;line-height:1;flex-shrink:0;}
+.ftag-del:hover{color:var(--red);}
+
+/* OVERRIDE COLUMN */
+.override-col{display:flex;flex-direction:column;gap:16px;}
+
+/* OVERRIDE CARD */
+.override-card{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;transition:border-color .2s,box-shadow .2s;}
+.override-card:hover{border-color:rgba(15,140,255,0.22);}
+.override-card.has-files{border-color:rgba(167,139,250,0.3);}
+.override-card.has-files.has-codes{border-color:rgba(0,229,160,0.32);box-shadow:var(--glow);}
+
+.oc-body{padding:14px 16px;}
+
+/* MULTI-DROP */
+.multi-drop{border:2px dashed rgba(77,112,152,0.35);border-radius:8px;padding:14px 16px;cursor:pointer;transition:background .2s,border-color .2s;display:flex;align-items:center;gap:12px;}
+.multi-drop:hover,.multi-drop.dragover{background:rgba(15,140,255,0.05);border-color:var(--accent);}
+.multi-drop-icon{font-size:22px;flex-shrink:0;}
+.multi-drop-text{font-size:12px;color:var(--muted);line-height:1.55;}
+.multi-drop-text span{color:var(--accent);font-weight:500;}
+.multi-drop-text em{font-style:normal;color:var(--success);font-size:11px;display:block;margin-top:2px;}
+
+/* CODE INPUT */
+.code-input-wrap{margin-top:14px;}
+.code-input-label{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.5px;text-transform:uppercase;margin-bottom:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.code-input-label .tip{font-weight:400;color:#2a4a6e;text-transform:none;letter-spacing:0;font-size:11px;}
+.code-input{width:100%;background:#020814;border:1px solid var(--border);border-radius:7px;padding:10px 13px;color:var(--accent2);font-family:'JetBrains Mono',monospace;font-size:12px;outline:none;transition:border-color .2s;resize:vertical;min-height:58px;}
+.code-input::placeholder{color:#1e3a5f;}
+.code-input:focus{border-color:rgba(15,140,255,0.45);}
+.code-preview{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;min-height:4px;}
+.code-tag{font-family:'JetBrains Mono',monospace;font-size:10px;padding:2px 8px;border-radius:4px;background:rgba(15,140,255,0.1);border:1px solid rgba(15,140,255,0.2);color:var(--accent);}
+
+/* ADD GROUP BUTTON */
+.btn-add-group{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;border-radius:10px;border:2px dashed rgba(77,112,152,0.35);background:transparent;color:var(--muted);font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;cursor:pointer;transition:all .2s;}
+.btn-add-group:hover{border-color:var(--accent);color:var(--accent);background:rgba(15,140,255,0.05);}
+
+/* REMOVE GROUP BUTTON */
+.btn-remove-group{background:none;border:none;cursor:pointer;color:var(--muted);font-size:14px;padding:2px 5px;border-radius:4px;transition:color .15s,background .15s;flex-shrink:0;}
+.btn-remove-group:hover{color:var(--red);background:rgba(244,63,94,0.1);}
+
+/* ACTION ROW */
+.action-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:28px;}
+.btn-gen{display:flex;align-items:center;gap:10px;background:linear-gradient(135deg,#0f8cff,#00d4ff);border:none;padding:13px 26px;border-radius:10px;color:#fff;font-family:'Syne',sans-serif;font-weight:700;font-size:14px;letter-spacing:.4px;cursor:pointer;transition:opacity .2s,transform .1s,box-shadow .2s;box-shadow:0 4px 20px rgba(15,140,255,0.3);}
+.btn-gen:hover{opacity:.9;transform:translateY(-1px);box-shadow:0 6px 28px rgba(15,140,255,0.45);}
+.btn-gen:active{transform:translateY(0);}
+.btn-sec{display:flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--border);padding:11px 18px;border-radius:9px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;cursor:pointer;transition:background .2s,border-color .2s;}
+.btn-sec:hover{background:rgba(15,140,255,0.08);border-color:rgba(15,140,255,0.3);}
+
+.stats-bar{margin-left:auto;display:flex;gap:20px;align-items:center;}
+.stat-chip{text-align:right;}
+.stat-num{font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:500;color:var(--accent);line-height:1;}
+.stat-lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+
+/* OUTPUT */
+.output-panel{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+.output-hdr{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--border);background:rgba(0,0,0,0.2);}
+.dots{display:flex;gap:5px;}
+.dot{width:10px;height:10px;border-radius:50%;}
+.dot.r{background:#f43f5e22;border:1.5px solid #f43f5e44;}
+.dot.y{background:#f59e0b22;border:1.5px solid #f59e0b44;}
+.dot.g{background:#22c55e22;border:1.5px solid #22c55e44;}
+.out-title{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);flex:1;}
+.copy-btn{display:flex;align-items:center;gap:5px;background:rgba(15,140,255,0.1);border:1px solid rgba(15,140,255,0.2);padding:6px 13px;border-radius:7px;color:var(--accent);font-size:12px;font-family:'DM Sans',sans-serif;cursor:pointer;transition:background .2s;}
+.copy-btn:hover{background:rgba(15,140,255,0.2);}
+.copy-btn.copied{color:var(--success);border-color:rgba(0,229,160,0.3);background:rgba(0,229,160,0.08);}
+.dl-btn{display:flex;align-items:center;gap:5px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.2);padding:6px 13px;border-radius:7px;color:var(--warn);font-size:12px;font-family:'DM Sans',sans-serif;cursor:pointer;transition:background .2s;}
+.dl-btn:hover{background:rgba(245,158,11,0.2);}
+
+textarea#output{width:100%;height:420px;background:#020814;color:#4ade80;border:none;padding:20px;font-family:'JetBrains Mono',monospace;font-size:12.5px;line-height:1.7;resize:vertical;outline:none;}
+textarea#output::placeholder{color:#1e3a5f;}
+
+/* FOOTER */
+.footer{position:fixed;bottom:0;left:0;right:0;padding:10px 28px;background:rgba(4,13,26,0.95);border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;backdrop-filter:blur(8px);z-index:99;}
+.footer-l{font-size:11px;color:var(--muted);}
+.footer-l strong{color:var(--accent);}
+.footer-r{font-family:'JetBrains Mono',monospace;font-size:10px;color:#1e3a5f;}
+
+/* TOAST */
+.toast{position:fixed;bottom:54px;right:22px;background:var(--card);border:1px solid var(--success);color:var(--success);padding:10px 18px;border-radius:8px;font-size:13px;z-index:200;opacity:0;transform:translateY(8px);transition:all .25s ease;pointer-events:none;}
+.toast.show{opacity:1;transform:translateY(0);}
+
+::-webkit-scrollbar{width:5px;height:5px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+
+/* SOURCE TOGGLE */
+.src-toggle{display:flex;gap:0;background:rgba(0,0,0,0.25);border-radius:8px;padding:3px;margin:12px 14px 0;}
+.src-tab{flex:1;padding:7px 10px;border:none;border-radius:6px;font-family:'DM Sans',sans-serif;font-size:11.5px;font-weight:500;cursor:pointer;background:transparent;color:var(--muted);transition:all .2s;text-align:center;letter-spacing:.2px;}
+.src-tab.active{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 2px 10px rgba(15,140,255,0.35);}
+.src-tab:not(.active):hover{color:var(--text);background:rgba(15,140,255,0.07);}
+
+/* PASTE DECODE AREA */
+.paste-zone{padding:14px;}
+.paste-lbl{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.5px;text-transform:uppercase;margin-bottom:8px;display:flex;align-items:center;gap:8px;}
+.paste-lbl .tip{font-weight:400;color:#2a4a6e;text-transform:none;letter-spacing:0;font-size:10.5px;}
+.paste-input{width:100%;background:#020814;border:1px solid var(--border);border-radius:8px;padding:11px 13px;color:#c4b5fd;font-family:'JetBrains Mono',monospace;font-size:11.5px;outline:none;transition:border-color .2s;resize:vertical;min-height:130px;line-height:1.6;}
+.paste-input::placeholder{color:#1e3a5f;}
+.paste-input:focus{border-color:rgba(167,139,250,0.45);}
+.paste-parse-btn{margin-top:8px;width:100%;padding:9px;border-radius:7px;border:none;background:linear-gradient(135deg,rgba(124,58,237,0.3),rgba(167,139,250,0.2));color:#c4b5fd;font-family:'DM Sans',sans-serif;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .2s;border:1px solid rgba(167,139,250,0.25);}
+.paste-parse-btn:hover{background:linear-gradient(135deg,rgba(124,58,237,0.5),rgba(167,139,250,0.35));box-shadow:0 2px 12px rgba(124,58,237,0.3);}
+.parse-result{margin-top:8px;font-size:11px;padding:6px 10px;border-radius:6px;display:none;}
+.parse-result.ok{display:block;color:var(--success);background:rgba(0,229,160,0.07);border:1px solid rgba(0,229,160,0.2);}
+.parse-result.err{display:block;color:var(--red);background:rgba(244,63,94,0.07);border:1px solid rgba(244,63,94,0.2);}
+</style>
+</head>
+
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-logo">J</div>
+    <div>
+      <div class="brand-title">Janssen Script File Pipe Generator</div>
+      <div class="brand-sub">IICS Decode Function Builder</div>
+    </div>
+  </div>
+  <div class="badge">v5.7</div>
+</div>
+
+<div class="main">
+
+  <div class="info-row">
+    <div class="ic">
+      <div class="ic-icon">📄</div>
+      <div class="ic-text">
+        <strong>File 1 — Base Source</strong>
+        <strong>Upload:</strong> pipe-delimited .txt or Excel — comma-separated codes in col 1 auto-expand. Header row is skipped. &nbsp;<strong>Paste Decode:</strong> paste an existing DECODE block to use as the base; Override Groups replace specific codes on top.
+      </div>
+    </div>
+    <div class="ic">
+      <div class="ic-icon">🔁</div>
+      <div class="ic-text">
+        <strong>Override Groups (unlimited)</strong>
+        Add as many override groups as you need. Each group accepts multiple files. Type the LCLS Test Codes to remove from File 1 and replace with rows from each group's files.
+      </div>
+    </div>
+  </div>
+
+  <div class="sh"><span class="sh-lbl">Upload Files</span><div class="sh-line"></div></div>
+
+  <div class="upload-layout">
+
+    <!-- FILE 1 -->
+    <div class="file-card" id="card1">
+      <div class="fc-header">
+        <div class="fnum f1">1</div>
+        <div>
+          <div class="fc-title">Base Source File</div>
+          <div class="fc-role" id="base-role">Primary dataset · all records</div>
+        </div>
+        <div class="fc-status idle" id="status1">No Source</div>
+      </div>
+
+      <!-- Source Type Toggle -->
+      <div class="src-toggle">
+        <button class="src-tab active" id="tab-upload" onclick="switchBaseMode('upload')">📁 Upload File</button>
+        <button class="src-tab" id="tab-paste" onclick="switchBaseMode('paste')">📋 Paste Decode</button>
+      </div>
+
+      <!-- Upload Mode -->
+      <div id="base-upload-mode">
+        <div class="drop-zone" id="drop1">
+          <div class="drop-icon">📁</div>
+          <div class="drop-hint"><span>Click to upload</span> or drag & drop<br>.txt &nbsp;·&nbsp; .xlsx &nbsp;·&nbsp; .xls</div>
+        </div>
+        <div class="file-tags" id="tags1"></div>
+        <input type="file" id="file1" accept=".xlsx,.xls,.txt" hidden>
+      </div>
+
+      <!-- Paste Decode Mode -->
+      <div id="base-paste-mode" style="display:none;">
+        <div class="paste-zone">
+          <div class="paste-lbl">Paste DECODE Statement <span class="tip">— paste an existing DECODE block to use as base</span></div>
+          <textarea class="paste-input" id="decodeInput" placeholder="DECODE(TRUE,&#10;src_LabTestCode = 'CBC','Normal|...',&#10;src_LabTestCode = 'BMP' AND src_LabResultResultCode = 'N','...',&#10;...)"></textarea>
+          <button class="paste-parse-btn" onclick="parseDecodeInput()">⚡ Parse &amp; Load as Base Source</button>
+          <div class="parse-result" id="parseResult"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- OVERRIDE COLUMN (dynamic) -->
+    <div class="override-col" id="overrideCol">
+      <!-- groups injected here -->
+      <button class="btn-add-group" id="btnAddGroup" onclick="addGroup()">
+        ＋ Add Override Group
+      </button>
+    </div>
+
+  </div>
+
+  <div class="sh"><span class="sh-lbl">Generate</span><div class="sh-line"></div></div>
+
+  <div class="action-row">
+    <button class="btn-gen" onclick="generateCode()"><span>⚡</span> Generate DECODE Code</button>
+    <button class="btn-sec" onclick="copyOutput()">📋 Copy Code</button>
+    <button class="btn-sec" onclick="downloadWord()">💾 Download .doc</button>
+    <button class="btn-sec" onclick="downloadTxt()">📝 Download .txt</button>
+    <div class="stats-bar">
+      <div class="stat-chip">
+        <div class="stat-num" id="stat-total">—</div>
+        <div class="stat-lbl">Total Records</div>
+      </div>
+      <div class="stat-chip">
+        <div class="stat-num" id="stat-over" style="color:var(--success)">—</div>
+        <div class="stat-lbl">Overridden</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sh"><span class="sh-lbl">Output</span><div class="sh-line"></div></div>
+
+  <div class="output-panel">
+    <div class="output-hdr">
+      <div class="dots"><div class="dot r"></div><div class="dot y"></div><div class="dot g"></div></div>
+      <div class="out-title">IICS_DECODE_OUTPUT.txt</div>
+      <button class="copy-btn" id="copyBtn" onclick="copyOutput()">📋 Copy</button>
+      <button class="dl-btn" onclick="downloadWord()">💾 .doc</button>
+    </div>
+    <textarea id="output" placeholder="// Upload File 1 and click ⚡ Generate DECODE Code to view output here...
+// Optionally add Override Groups to replace specific LCLS Test Codes."></textarea>
+  </div>
+
+</div>
+
+<div class="footer">
+  <div class="footer-l">Janssen <strong>Script File Pipe Generator</strong> · IICS Decode Builder</div>
+  <div class="footer-r">Created by Madhan</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+const state = {
+  base:   { rows: null },
+  groups: []   // [{ id, label, files: [{name,rows}] }]
+};
+
+let groupCounter = 0;
+
+// Group label sequence: A, B, C ... Z, AA, AB ...
+function groupLabel(n) {
+  let s = '';
+  n++;
+  while (n > 0) {
+    n--;
+    s = String.fromCharCode(65 + (n % 26)) + s;
+    n = Math.floor(n / 26);
+  }
+  return s;
+}
+
+// Gradient palette cycling for group badges
+const GRADIENTS = [
+  'linear-gradient(135deg,#7c3aed,#a78bfa)',
+  'linear-gradient(135deg,#db2777,#f472b6)',
+  'linear-gradient(135deg,#059669,#34d399)',
+  'linear-gradient(135deg,#d97706,#fbbf24)',
+  'linear-gradient(135deg,#dc2626,#f87171)',
+  'linear-gradient(135deg,#0891b2,#67e8f9)',
+  'linear-gradient(135deg,#7c2d12,#fb923c)',
+  'linear-gradient(135deg,#4338ca,#818cf8)',
+];
+
+// ═══════════════════════════════════════════
+//  WIRE FILE 1 DROP ZONE
+// ═══════════════════════════════════════════
+(function wireBase() {
+  const drop  = document.getElementById('drop1');
+  const input = document.getElementById('file1');
+  drop.addEventListener('click', () => input.click());
+  input.addEventListener('change', e => {
+    Array.from(e.target.files).forEach(f => handleFile('base', f));
+    input.value = '';
+  });
+  drop.addEventListener('dragover',  e => { e.preventDefault(); drop.classList.add('dragover'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+  drop.addEventListener('drop', e => {
+    e.preventDefault(); drop.classList.remove('dragover');
+    Array.from(e.dataTransfer.files).forEach(f => handleFile('base', f));
+  });
+})();
+
+// ═══════════════════════════════════════════
+//  ADD / REMOVE OVERRIDE GROUP
+// ═══════════════════════════════════════════
+function addGroup() {
+  const idx   = groupCounter++;
+  const label = groupLabel(idx);
+  const id    = 'g' + idx;
+  const grad  = GRADIENTS[idx % GRADIENTS.length];
+
+  const grp = { id, label, files: [] };
+  state.groups.push(grp);
+
+  const col = document.getElementById('overrideCol');
+  const addBtn = document.getElementById('btnAddGroup');
+
+  const card = document.createElement('div');
+  card.className = 'override-card';
+  card.id = 'oc' + id;
+  card.innerHTML = `
+    <div class="fc-header">
+      <div class="fnum" style="background:${grad};color:#fff;flex-shrink:0">${label}</div>
+      <div>
+        <div class="fc-title">Override Group ${label}</div>
+        <div class="fc-role">Multiple files · type codes to override</div>
+      </div>
+      <div class="fc-status idle" id="status${id}">No Files</div>
+      <button class="btn-remove-group" title="Remove this group" onclick="removeGroup('${id}')">✕</button>
+    </div>
+    <div class="oc-body">
+      <div class="multi-drop" id="drop${id}">
+        <div class="multi-drop-icon">📂</div>
+        <div class="multi-drop-text">
+          <span>Click to upload</span> or drag & drop — select multiple files at once<br>
+          <em>Each file is listed below and combined into this group</em>
+        </div>
+      </div>
+      <div class="file-tags" id="tags${id}"></div>
+      <div class="code-input-wrap">
+        <div class="code-input-label">
+          LCLS Test Codes to Override
+          <span class="tip">— comma-separated, blanks ignored</span>
+        </div>
+        <textarea class="code-input" id="codes${id}" placeholder="e.g.  CBC, BMP, LFT, ..." oninput="previewCodes('${id}')"></textarea>
+        <div class="code-preview" id="preview${id}"></div>
+      </div>
+    </div>
+    <input type="file" id="file${id}" accept=".xlsx,.xls,.txt" multiple hidden>
+  `;
+
+  col.insertBefore(card, addBtn);
+  wireGroupZone(id, grp);
+}
+
+function removeGroup(id) {
+  const idx = state.groups.findIndex(g => g.id === id);
+  if (idx !== -1) state.groups.splice(idx, 1);
+  const card = document.getElementById('oc' + id);
+  if (card) card.remove();
+  showToast('Override group removed');
+}
+
+function wireGroupZone(id, grp) {
+  const drop  = document.getElementById('drop' + id);
+  const input = document.getElementById('file' + id);
+  drop.addEventListener('click', () => input.click());
+  input.addEventListener('change', e => {
+    Array.from(e.target.files).forEach(f => handleGroupFile(id, grp, f));
+    input.value = '';
+  });
+  drop.addEventListener('dragover',  e => { e.preventDefault(); drop.classList.add('dragover'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+  drop.addEventListener('drop', e => {
+    e.preventDefault(); drop.classList.remove('dragover');
+    Array.from(e.dataTransfer.files).forEach(f => handleGroupFile(id, grp, f));
+  });
+}
+
+// ═══════════════════════════════════════════
+//  PARSE FILE
+// ═══════════════════════════════════════════
+function parseFile(file, cb) {
+  const ext = file.name.toLowerCase();
+  if (ext.endsWith('.txt')) {
+    const r = new FileReader();
+    r.onload = e => {
+      const rows = [];
+      e.target.result.split(/\r?\n/).forEach(line => {
+        if (line.trim()) rows.push(line.split('|'));
+      });
+      cb(rows);
+    };
+    r.readAsText(file);
+  } else {
+    const r = new FileReader();
+    r.onload = e => {
+      const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+      cb(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 }));
+    };
+    r.readAsArrayBuffer(file);
+  }
+}
+
+// ═══════════════════════════════════════════
+//  FILTER NEGATIVE / DASH ROWS
+//  Removes rows where the "ClientCode" or "LBCODE" column holds a negative
+//  number or a bare dash "-".
+//  • For Excel files with a header row  → detects column by name
+//  • For .txt files (no header)         → falls back to checking column index 1
+// ═══════════════════════════════════════════
+function isInvalidValue(raw) {
+  const s = String(raw ?? '').trim();
+  if (s === '-') return true;                     // bare dash
+  const n = parseFloat(s);
+  return !isNaN(n) && n < 0;                      // negative number
+}
+
+function filterNegativeRows(allRows) {
+  if (!allRows || allRows.length === 0) return [];
+
+  // Try to find ClientCode / LBCODE column from header row
+  const header  = allRows[0].map(h => String(h ?? '').trim().toLowerCase());
+  const colIdx  = header.findIndex(h => h === 'clientcode' || h === 'lbcode');
+  const hasHeader = colIdx !== -1;
+
+  return allRows.filter((r, i) => {
+    if (i === 0 && hasHeader) return false;       // skip header row only when we have one
+    if (!r || r.length === 0 || r[0] == null || String(r[0]).trim() === '') return false;
+
+    // Column to inspect: named column if found, otherwise fall back to index 1
+    const checkIdx = hasHeader ? colIdx : 1;
+    if (r[checkIdx] !== undefined && isInvalidValue(r[checkIdx])) return false;
+
+    return true;
+  });
+}
+
+// ═══════════════════════════════════════════
+//  HANDLE FILES
+// ═══════════════════════════════════════════
+function handleFile(group, file) {
+  parseFile(file, rows => {
+    const data = filterNegativeRows(rows);
+    if (group === 'base') {
+      state.base.rows = data;
+      const tags = document.getElementById('tags1');
+      tags.innerHTML = '';
+      appendTag(tags, file.name, data.length, null);
+      tags.classList.add('visible');
+      setStatus('1', data.length + ' records', true);
+      document.getElementById('card1').classList.add('loaded');
+      showToast('File 1 loaded · ' + data.length + ' records');
+    }
+  });
+}
+
+function handleGroupFile(id, grp, file) {
+  parseFile(file, rows => {
+    const data = filterNegativeRows(rows);
+    const entry = { name: file.name, rows: data };
+    grp.files.push(entry);
+    const tags = document.getElementById('tags' + id);
+    tags.classList.add('visible');
+    appendTag(tags, file.name, data.length, () => {
+      grp.files = grp.files.filter(f => f !== entry);
+      refreshGroupStatus(id, grp);
+      if (!tags.children.length) tags.classList.remove('visible');
+    });
+    refreshGroupStatus(id, grp);
+    showToast('Added ' + file.name + ' · ' + data.length + ' records');
+  });
+}
+
+function appendTag(container, name, count, onDel) {
+  const tag = document.createElement('div');
+  tag.className = 'ftag';
+  tag.innerHTML =
+    '<span class="ftag-name" title="' + name + '">' + name + '</span>' +
+    '<span class="ftag-count">' + count + ' rows</span>';
+  if (onDel) {
+    const btn = document.createElement('button');
+    btn.className = 'ftag-del'; btn.textContent = '✕'; btn.title = 'Remove';
+    btn.onclick = e => { e.stopPropagation(); onDel(); tag.remove(); };
+    tag.appendChild(btn);
+  }
+  container.appendChild(tag);
+}
+
+function setStatus(id, text, ok) {
+  const el = document.getElementById('status' + id);
+  if (!el) return;
+  el.textContent = ok ? '✓ ' + text : text;
+  el.className = 'fc-status ' + (ok ? 'loaded' : 'idle');
+}
+
+function refreshGroupStatus(id, grp) {
+  const count = grp.files.length;
+  const total = grp.files.reduce((s, f) => s + f.rows.length, 0);
+  const card  = document.getElementById('oc' + id);
+  if (!card) return;
+  if (count === 0) {
+    setStatus(id, 'No Files', false);
+    card.classList.remove('has-files', 'has-codes');
+  } else {
+    setStatus(id, count + ' file' + (count > 1 ? 's' : '') + ' · ' + total + ' rows', true);
+    card.classList.add('has-files');
+  }
+}
+
+// ═══════════════════════════════════════════
+//  LIVE CODE PREVIEW
+// ═══════════════════════════════════════════
+function previewCodes(id) {
+  const el    = document.getElementById('codes' + id);
+  // Keep textarea text always uppercase while preserving cursor position
+  const pos = el.selectionStart;
+  el.value = el.value.toUpperCase();
+  try { el.setSelectionRange(pos, pos); } catch(e) {}
+
+  const codes = splitCodes(el.value);
+  const prev  = document.getElementById('preview' + id);
+  const card  = document.getElementById('oc' + id);
+  prev.innerHTML = '';
+  codes.forEach(c => {
+    const t = document.createElement('span');
+    t.className = 'code-tag'; t.textContent = c;
+    prev.appendChild(t);
+  });
+  if (codes.length > 0) card.classList.add('has-codes');
+  else card.classList.remove('has-codes');
+}
+
+// ═══════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════
+function splitCodes(raw) {
+  return String(raw ?? '').split(',').map(s => s.trim().toUpperCase()).filter(s => s !== '');
+}
+
+function expandRow(row) {
+  const codes = splitCodes(row[0]);
+  if (codes.length <= 1) return [row];
+  return codes.map(c => [c, ...row.slice(1)]);
+}
+
+// ═══════════════════════════════════════════
+//  GENERATE
+// ═══════════════════════════════════════════
+function generateCode() {
+  if (!state.base.rows) {
+    const msg = baseMode === 'paste'
+      ? '⚠ Please paste & parse a DECODE statement first'
+      : '⚠ Please upload File 1 first';
+    showToast(msg, true); return;
+  }
+
+  // Collect all override codes across all groups (union)
+  const groupDefs = state.groups.map(grp => {
+    const codes = new Set(splitCodes(document.getElementById('codes' + grp.id)?.value ?? ''));
+    const rows  = grp.files.flatMap(f => f.rows);
+    return { codes, rows };
+  });
+
+  const allOver = new Set(groupDefs.flatMap(g => [...g.codes]));
+
+  // Filter base: drop rows whose codes overlap any override group
+  const filteredBase = state.base.rows.filter(row =>
+    !splitCodes(row[0]).some(c => allOver.has(c))
+  );
+  const expandedBase = filteredBase.flatMap(row => expandRow(row));
+
+  // Build override rows per group
+  let overrideCount = 0;
+  const overrideRows = groupDefs.flatMap(({ codes, rows }) => {
+    const matched = rows
+      .flatMap(row => expandRow(row))
+      .filter(row => { const c = String(row[0] ?? '').trim(); return c && codes.has(c); });
+    overrideCount += matched.length;
+    return matched;
+  });
+
+  const final = [...expandedBase, ...overrideRows];
+
+  // ── Hierarchy: AND criteria (multi) rows first, single criteria rows after ──
+  final.sort((a, b) => {
+    const aMulti = String(a[1] ?? '').trim() !== '';
+    const bMulti = String(b[1] ?? '').trim() !== '';
+    if (aMulti && !bMulti) return -1;
+    if (!aMulti && bMulti) return  1;
+    return 0;   // preserve relative order within each tier
+  });
+
+  let decode = 'DECODE(TRUE,\n';
+  let count  = 0;
+
+  final.forEach(row => {
+    if (!row || !row.length) return;
+    const test   = String(row[0] ?? '').trim();
+    const result = String(row[1] ?? '').trim();
+    if (!test) return;
+    const rest = row.slice(2).map(v => String(v ?? '').trim()).join('|');
+    decode += result
+      ? `src_LabTestCode = '${test}' AND src_LabResultResultCode = '${result}','${rest}',\n`
+      : `src_LabTestCode = '${test}','${rest}',\n`;
+    count++;
+  });
+
+  decode = decode.replace(/,\n$/, '\n') + ')';
+
+  document.getElementById('output').value = decode;
+  document.getElementById('stat-total').textContent = count;
+  document.getElementById('stat-over').textContent  = overrideCount;
+
+  showToast('✓ Generated ' + count + ' records · ' + overrideCount + ' overridden');
+}
+
+// ═══════════════════════════════════════════
+//  COPY / DOWNLOAD
+// ═══════════════════════════════════════════
+function getOutput() { return document.getElementById('output').value; }
+
+function copyOutput() {
+  const txt = getOutput();
+  if (!txt.trim() || txt.startsWith('//')) { showToast('⚠ Generate code first', true); return; }
+  navigator.clipboard.writeText(txt).then(() => {
+    const btn = document.getElementById('copyBtn');
+    btn.classList.add('copied'); btn.textContent = '✓ Copied!';
+    setTimeout(() => { btn.classList.remove('copied'); btn.textContent = '📋 Copy'; }, 2200);
+    showToast('Code copied to clipboard!');
+  }).catch(() => { document.getElementById('output').select(); document.execCommand('copy'); showToast('Copied!'); });
+}
+
+function downloadWord() {
+  const c = getOutput();
+  if (!c.trim() || c.startsWith('//')) { showToast('⚠ Generate code first', true); return; }
+  dl('data:application/vnd.ms-word;charset=utf-8,' + encodeURIComponent('<html><body><pre>' + c + '</pre></body></html>'), 'IICS_Decode_Output.doc');
+  showToast('Downloading .doc …');
+}
+
+function downloadTxt() {
+  const c = getOutput();
+  if (!c.trim() || c.startsWith('//')) { showToast('⚠ Generate code first', true); return; }
+  dl(URL.createObjectURL(new Blob([c], { type: 'text/plain' })), 'IICS_Decode_Output.txt');
+  showToast('Downloading .txt …');
+}
+
+function dl(url, name) {
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+
+// ═══════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════
+let tt = null;
+function showToast(msg, warn = false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.borderColor = warn ? 'var(--warn)' : 'var(--success)';
+  t.style.color       = warn ? 'var(--warn)' : 'var(--success)';
+  t.classList.add('show');
+  clearTimeout(tt);
+  tt = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ═══════════════════════════════════════════
+//  BASE SOURCE MODE TOGGLE
+// ═══════════════════════════════════════════
+let baseMode = 'upload'; // 'upload' | 'paste'
+
+function switchBaseMode(mode) {
+  baseMode = mode;
+  document.getElementById('base-upload-mode').style.display = mode === 'upload' ? '' : 'none';
+  document.getElementById('base-paste-mode').style.display  = mode === 'paste'  ? '' : 'none';
+  document.getElementById('tab-upload').classList.toggle('active', mode === 'upload');
+  document.getElementById('tab-paste').classList.toggle('active', mode === 'paste');
+  document.getElementById('base-role').textContent =
+    mode === 'upload' ? 'Primary dataset · upload file' : 'Primary dataset · pasted DECODE';
+
+  // Clear base state when switching modes
+  state.base.rows = null;
+  setStatus('1', 'No Source', false);
+  document.getElementById('card1').classList.remove('loaded');
+
+  if (mode === 'upload') {
+    const tags = document.getElementById('tags1');
+    tags.innerHTML = ''; tags.classList.remove('visible');
+  } else {
+    document.getElementById('parseResult').className = 'parse-result';
+  }
+}
+
+// ═══════════════════════════════════════════
+//  PARSE DECODE STATEMENT → ROWS
+// ═══════════════════════════════════════════
+function parseDecodeInput() {
+  const raw = document.getElementById('decodeInput').value.trim();
+  const res = document.getElementById('parseResult');
+
+  if (!raw) {
+    res.className = 'parse-result err';
+    res.textContent = '⚠ Nothing to parse — paste a DECODE statement first.';
+    return;
+  }
+
+  // Strip outer DECODE(TRUE, ... ) wrapper
+  let body = raw;
+  const openIdx = raw.search(/DECODE\s*\(\s*TRUE\s*,/i);
+  if (openIdx !== -1) {
+    body = raw.slice(raw.indexOf(',', openIdx) + 1).trim();
+    if (body.endsWith(')')) body = body.slice(0, -1).trim();
+  }
+
+  // Split into lines, remove trailing comma from each
+  const lines = body.split(/\r?\n/)
+    .map(l => l.trim().replace(/,$/, '').trim())
+    .filter(l => l.length > 0);
+
+  const rows = [];
+  // Pattern A: with AND src_LabResultResultCode
+  const reA = /src_LabTestCode\s*=\s*'([^']+)'\s+AND\s+src_LabResultResultCode\s*=\s*'([^']*)'\s*,\s*'([^']*)'/i;
+  // Pattern B: without result code
+  const reB = /src_LabTestCode\s*=\s*'([^']+)'\s*,\s*'([^']*)'/i;
+
+  let skipped = 0;
+  lines.forEach(line => {
+    const mA = line.match(reA);
+    if (mA) {
+      const rest = mA[3].split('|');
+      rows.push([mA[1], mA[2], ...rest]);
+      return;
+    }
+    const mB = line.match(reB);
+    if (mB) {
+      const rest = mB[2].split('|');
+      rows.push([mB[1], '', ...rest]);
+      return;
+    }
+    skipped++;
+  });
+
+  if (rows.length === 0) {
+    res.className = 'parse-result err';
+    res.textContent = '✕ Could not parse any rows. Make sure the pasted text is a valid DECODE statement.';
+    return;
+  }
+
+  // ── Filter rows where the 1st pipe value (row[2] = ClientCode/LBCODE) is
+  //    a negative number or a bare dash "-"  ──────────────────────────────
+  const clean   = rows.filter(r => !isInvalidValue(r[2]));
+  const removed = rows.length - clean.length;
+
+  state.base.rows = clean;
+  document.getElementById('card1').classList.add('loaded');
+  setStatus('1', clean.length + ' records parsed', true);
+
+  res.className = 'parse-result ok';
+  res.textContent = `✓ Parsed ${clean.length} record${clean.length !== 1 ? 's' : ''}` +
+    (skipped  ? ` · ${skipped} line${skipped   !== 1 ? 's' : ''} skipped`          : '') +
+    (removed  ? ` · ${removed} negative/dash row${removed !== 1 ? 's' : ''} removed` : '') +
+    ' — ready to generate.';
+
+  showToast('✓ Decode parsed · ' + clean.length + ' records loaded' +
+    (removed ? ` · ${removed} removed` : ''));
+}
+
+// Start with two default groups (A + B) to match prior behaviour
+addGroup();
+addGroup();
+</script>
+</body>
+</html>
